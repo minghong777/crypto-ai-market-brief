@@ -1,5 +1,9 @@
 # Crypto AI Market Brief
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/)
+
+**Live Demo:** [https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/](https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/)
+
 Business development and client relationship teams often need a concise, consistent way to turn fast-moving crypto market data into useful client conversations. Crypto AI Market Brief brings a watchlist snapshot, transparent threshold alerts, and a grounded daily brief into one dashboard for BD teams and crypto market watchers.
 
 Built by **Ming-Hong Wei (魏名宏)** for FinTech and Web3 Business Development, Growth, and Client Relationship roles. GitHub: [minghong777](https://github.com/minghong777).
@@ -76,6 +80,10 @@ python -m pytest -q
 Tests mock HTTP and model responses; they do not require network access or API credentials. GitHub Actions runs the suite on Python 3.11 and 3.12.
 
 ## Streamlit Community Cloud deployment
+
+**Live Demo:** [https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/](https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/)
+
+The dashboard is deployed on Streamlit Community Cloud. Open the live demo to explore the watchlist snapshot, threshold alerts, and daily brief without a local install.
 
 1. Push this repository to GitHub and sign in to Streamlit Community Cloud.
 2. Create an app from the repository, select `app.py` as the entry point, and deploy.
