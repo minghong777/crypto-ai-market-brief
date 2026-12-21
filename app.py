@@ -1,122 +1,93 @@
-"""Interactive Streamlit dashboard for the bundled crypto market monitor."""
 from __future__ import annotations
-import os
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from datetime import datetime
-from zoneinfo import ZoneInfo
-from src.binance_client import DEFAULT_SYMBOLS, MarketSnapshot, fetch_market_data
-from src.analytics import analyze_market
-from src.ai_brief import generate_brief
+from src.binance_client import DEFAULT_SYMBOLS, BinanceClient, parse_custom_symbols
+from src.analytics import analyze_market, funding_crowding_regime
+from src.ai_brief import generate_brief_bundle
 
-st.set_page_config(page_title="Crypto AI Market Brief", page_icon="📊", layout="wide")
-st.markdown("""<style>
-.block-container{padding-top:1.7rem;max-width:1440px}.hero{padding:1.2rem 1.5rem;border-radius:16px;background:linear-gradient(120deg,#101a35,#172d55);color:#fff;margin-bottom:1rem}.badge{display:inline-block;padding:.3rem .65rem;border-radius:999px;background:#203b60;color:#d8eaff;font-size:.82rem}
-[data-testid="stMetric"]{background:#f7f9fc;border:1px solid #e8edf4;padding:14px 16px;border-radius:12px}
-</style>""", unsafe_allow_html=True)
+st.set_page_config(page_title='Crypto Market & Web3 BD',page_icon='📊',layout='wide')
+st.markdown('''<style>.block-container{padding-top:1.4rem}.provider{border-radius:20px;padding:7px 13px;background:#e9f4ef;color:#087443;font-weight:650;display:inline-block}</style>''',unsafe_allow_html=True)
+SUGGESTIONS=['SUI','TON','ARB','OP','NEAR','PEPE','AAVE','UNI','APT','SEI']
+@st.cache_data(ttl=120,show_spinner=False)
+def load_data(symbols,demo): return BinanceClient().fetch(symbols,force_demo=demo)
+with st.sidebar:
+    st.title('Market controls')
+    selected=st.multiselect('Watchlist',list(DEFAULT_SYMBOLS),default=list(DEFAULT_SYMBOLS),format_func=lambda x:x.removesuffix('USDT'))
+    adds=st.multiselect('Quick add',SUGGESTIONS)
+    custom=st.text_input('Custom symbols',placeholder='SUI, WIF, FET')
+    symbols=parse_custom_symbols(custom,tuple(selected)+tuple(x+'USDT' for x in adds))
+    lang=st.selectbox('Brief language',['English','繁體中文']); language='en' if lang=='English' else 'zh'
+    st.subheader('Alert thresholds')
+    move=st.number_input('24h move %',value=5.,min_value=0.1); fund=st.number_input('Funding 8h %',value=.03,min_value=0.001,format='%.3f'); vol=st.number_input('Volatility range %',value=8.,min_value=.1)
+    demo=st.toggle('Demo mode',False)
+    if st.button('Refresh',use_container_width=True): load_data.clear()
+    with st.expander('Optional: Enhance with OpenAI-compatible LLM'):
+        api_key=st.text_input('API key',type='password'); base_url=st.text_input('Base URL'); model=st.text_input('Model',value='gpt-4o-mini')
 
-@st.cache_data(ttl=60, show_spinner=False)
-def _cached_data(symbols: tuple[str, ...], demo: bool) -> MarketSnapshot:
-    return fetch_market_data(symbols, force_demo=demo)
-
-st.sidebar.title("Market Monitor")
-selected = st.sidebar.multiselect("Watchlist", DEFAULT_SYMBOLS, default=list(DEFAULT_SYMBOLS))
-move_threshold = st.sidebar.slider("Large move alert (%)", 1.0, 20.0, 5.0, 0.5)
-funding_threshold = st.sidebar.slider("Funding alert (%)", 0.005, 0.2, 0.03, 0.005)
-volatility_threshold = st.sidebar.slider("Volatility range alert (%)", 1.0, 30.0, 8.0, 0.5)
-demo_mode = st.sidebar.toggle("Demo Mode", value=False)
-api_key = st.sidebar.text_input("OpenAI-compatible API key", type="password", help="Used only for this request; never stored.")
-base_url = st.sidebar.text_input("API base URL (optional)", placeholder="https://api.example.com/v1")
-model = st.sidebar.text_input("Model (optional)", placeholder="gpt-4o-mini")
-
-def _setting(sidebar_value: str, name: str) -> str | None:
-    if sidebar_value:
-        return sidebar_value
-    try:
-        secret_value = st.secrets.get(name)
-    except Exception:
-        secret_value = None
-    return secret_value or os.getenv(name) or None
-
-api_key = _setting(api_key, "OPENAI_API_KEY")
-base_url = _setting(base_url, "OPENAI_BASE_URL")
-model = _setting(model, "OPENAI_MODEL")
-if st.sidebar.button("Refresh market data", use_container_width=True):
-    _cached_data.clear()
-
-st.markdown("<div class='hero'><h1 style='margin:0'>Crypto AI Market Brief</h1><p style='margin:.5rem 0 0;color:#d4e0f5'>A clear market pulse for client conversations and market monitoring.</p></div>", unsafe_allow_html=True)
-try:
-    if not selected:
-        st.info("Select at least one symbol in the sidebar to view market data.")
-        st.stop()
-    snapshot = _cached_data(tuple(selected), demo_mode)
-except Exception as exc:
-    st.error(f"Market data could not be loaded: {exc}")
-    snapshot = fetch_market_data(tuple(selected or DEFAULT_SYMBOLS), force_demo=True)
-    st.warning("Showing bundled demo snapshot due to a data loading issue.")
-
-source_label = "Demo Snapshot" if snapshot.is_demo else "Live Binance API"
-updated = datetime.fromisoformat(snapshot.fetched_at).astimezone(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M (台北時間 / Taipei)")
-st.markdown(f"<span class='badge'>{source_label}</span> &nbsp; <span style='color:#667085'>Updated {updated}</span>", unsafe_allow_html=True)
-if snapshot.fallback_reason:
-    captured = updated.split(" (")[0]
-    note = (f"Live Binance data unavailable from this host; showing bundled snapshot captured {captured} Taipei."
-            if snapshot.is_demo else "Some live Binance fields are unavailable; displaying the available market data.")
-    st.caption(note)
-analytics = analyze_market(snapshot, move_threshold, funding_threshold, volatility_threshold)
-by_symbol = {q.symbol:q for q in snapshot.quotes}
-c1,c2,c3,c4 = st.columns(4)
-for col, (title, value, delta) in zip((c1,c2,c3,c4), [("BTC", f"${by_symbol['BTCUSDT'].price:,.2f}" if 'BTCUSDT' in by_symbol else "—", f"{by_symbol['BTCUSDT'].price_change_pct:+.2f}%" if 'BTCUSDT' in by_symbol else None), ("ETH", f"${by_symbol['ETHUSDT'].price:,.2f}" if 'ETHUSDT' in by_symbol else "—", f"{by_symbol['ETHUSDT'].price_change_pct:+.2f}%" if 'ETHUSDT' in by_symbol else None), ("Market Breadth", f"{analytics.gainers} ↑  /  {analytics.losers} ↓", None), ("Active Alerts", str(len(analytics.alerts)), None)]):
-    col.metric(title, value, delta)
-
-st.subheader("Market snapshot")
-rows=[]
-for q in snapshot.quotes:
-    symbol_alerts=[a for a in analytics.alerts if a.symbol==q.symbol]
-    labels={"large_move":"Large 24h Move / 24h 大幅波動","extreme_funding":"Extreme Funding / 資金費率異常","high_volatility":"High Volatility / 高波動區間"}
-    rows.append({"Symbol":q.symbol,"Price":q.price,"24h %":q.price_change_pct,"24h Quote Volume":q.quote_volume,"Funding Rate %":q.funding_rate_pct,"Alert":", ".join(labels[a.type] for a in symbol_alerts) if symbol_alerts else "—"})
+snapshot=load_data(tuple(symbols),demo)
+a=analyze_market(snapshot,move,fund,vol)
+regime,label=funding_crowding_regime(a.average_funding_rate_pct)
+label = label.split(" / ", 1)[1 if language == 'zh' else 0]
+bundle=generate_brief_bundle(snapshot,language)
+status='Offline Demo Snapshot' if snapshot.is_demo else f"Live Data · {snapshot.provider}"
+st.title('Daily Crypto Trading & Web3 BD Brief')
+st.markdown(f'<span class="provider">{status}</span> &nbsp; Refreshed {snapshot.fetched_at}',unsafe_allow_html=True)
+quotes={q.symbol:q for q in snapshot.quotes}; btc=quotes.get('BTCUSDT'); eth=quotes.get('ETHUSDT'); fg=snapshot.fear_greed
+cols=st.columns(6)
+def metric(i,title,value,delta=None): cols[i].metric(title,value,delta)
+metric(0,'BTC',f"${btc.price:,.2f}" if btc else '—',f'{btc.price_change_pct:+.2f}%' if btc else None)
+metric(1,'ETH',f"${eth.price:,.2f}" if eth else '—',f'{eth.price_change_pct:+.2f}%' if eth else None)
+metric(2,'Breadth',f'{a.gainers} / {a.losers}','gainers / losers')
+metric(3,'Fear & Greed',f'{fg.value} · {fg.label}' if fg else 'Unavailable',f'{fg.delta:+d} vs yesterday' if fg and fg.delta is not None else None)
+metric(4,'Annualized Funding',f'{a.average_annualized_funding_pct:+.2f}%' if a.average_annualized_funding_pct is not None else '—',label.split(' / ')[0])
+metric(5,'Active Alerts',str(len(a.alerts)))
+st.subheader('Market & Derivatives Overview')
+def compact_usd(value):
+    if value is None: return '—'
+    amount=float(value)
+    for scale,suffix in ((1e12,'T'),(1e9,'B'),(1e6,'M'),(1e3,'K')):
+        if abs(amount)>=scale: return f"${amount/scale:.2f}{suffix}"
+    return f"${amount:,.2f}"
+def smart_price(value):
+    if value is None: return '—'
+    return f"${value:,.2f}" if abs(value)>=1 else (f"${value:.4f}" if abs(value)>=.0001 else f"${value:.8f}")
+rows=[{'Symbol':q.symbol,'Price':smart_price(q.price),'24h (%)':f'{q.price_change_pct:+.2f}%' if q.price_change_pct is not None else '—','Funding 8h (%)':f'{q.funding_rate_pct:+.4f}%' if q.funding_rate_pct is not None else '—','Annualized Funding (%)':f'{q.annualized_funding_pct:+.2f}%' if q.annualized_funding_pct is not None else '—','Basis (%)':f'{q.basis_pct:+.4f}%' if q.basis_pct is not None else '—','Open Interest':compact_usd(q.open_interest_usd),'Long/Short Ratio':f'{q.long_short_ratio:.2f}x' if q.long_short_ratio is not None else '—','24h Volume':compact_usd(q.quote_volume)} for q in snapshot.quotes]
 df=pd.DataFrame(rows)
-def change_color(value: float) -> str:
-    return "color: #16804a" if value>0 else ("color: #c0392b" if value<0 else "")
-if not df.empty:
-    st.dataframe(df.style.map(change_color, subset=["24h %"]), width="stretch", hide_index=True,
-                 column_config={"Price":st.column_config.NumberColumn(format="$%.4f"),"24h %":st.column_config.NumberColumn(format="%+.2f%%"),"24h Quote Volume":st.column_config.NumberColumn(format="$%.0f"),"Funding Rate %":st.column_config.NumberColumn(format="%+.4f%%")})
-if analytics.alerts:
-    with st.expander("Alert details / 警示明細"):
-        for alert in analytics.alerts:
-            label={"large_move":"Large 24h Move / 24 小時大幅波動","extreme_funding":"Extreme Funding / 資金費率異常","high_volatility":"High Volatility / 高波動區間"}.get(alert.type, alert.type)
-            st.write(f"**{alert.symbol} · {label}** — {alert.message['en']} / {alert.message['zh']}")
-
-left,right=st.columns([1,1.4])
+if not df.empty: st.dataframe(df,width='stretch',hide_index=True)
+st.subheader('Daily Brief & Web3 BD Copy')
+t1,t2,t3=st.tabs(['Full Market Brief','VIP Client Quick Message','KOC / Community Post'])
+with t1:
+    st.markdown(bundle.full_brief); st.download_button('Download Markdown',bundle.full_brief,file_name='daily_market_brief.md',mime='text/markdown')
+with t2: st.code(bundle.vip_message,language=None)
+with t3: st.code(bundle.koc_post,language=None)
+left,right=st.columns(2)
 with left:
-    st.subheader("24h price change")
+    st.subheader('24h Performance & Funding')
     if not df.empty:
-        bar=px.bar(df,x="Symbol",y="24h %",color="24h %",color_continuous_scale=["#d45555","#d8dee9","#31a879"],color_continuous_midpoint=0)
-        st.plotly_chart(bar,width="stretch")
+        chart_rows=[{'Symbol':q.symbol,'24h (%)':q.price_change_pct,'Annualized Funding (%)':q.annualized_funding_pct} for q in snapshot.quotes]
+        chart=pd.DataFrame(chart_rows).melt(id_vars='Symbol',value_vars=['24h (%)','Annualized Funding (%)'],var_name='Metric',value_name='Percent').dropna()
+        fig=px.bar(chart,x='Symbol',y='Percent',color='Metric',barmode='group'); fig.update_layout(yaxis_title='Percent (%)',legend_title_text='')
+        st.plotly_chart(fig,use_container_width=True)
 with right:
-    st.subheader("Price trend")
-    chart_symbol=st.selectbox("Symbol",selected,key="chart_symbol")
-    interval=st.radio("Interval",["1h","4h"],horizontal=True)
-    q=by_symbol.get(chart_symbol)
-    candles=(q.candles_1h if interval=="1h" else q.candles_4h) if q else ()
-    if candles:
-        cdf=pd.DataFrame([{"time":pd.to_datetime(c.open_time,unit="ms",utc=True),"Open":c.open,"High":c.high,"Low":c.low,"Close":c.close} for c in candles])
-        fig=go.Figure(go.Candlestick(x=cdf.time,open=cdf.Open,high=cdf.High,low=cdf.Low,close=cdf.Close,name=chart_symbol))
-        fig.update_layout(height=400,margin=dict(l=8,r=8,t=8,b=8),xaxis_rangeslider_visible=False)
-        st.plotly_chart(fig,width="stretch")
-    else:
-        st.info("Candlestick history is unavailable for this symbol in the current response.")
-
-st.subheader("AI Daily Brief")
-brief_lang=st.selectbox("Brief language",["English","繁體中文"],index=0)
-lang="en" if brief_lang=="English" else "zh"
-if "brief" not in st.session_state: st.session_state.brief=""
-if st.button("Generate Daily Brief",type="primary"):
-    with st.spinner("Preparing market brief…"):
-        st.session_state.brief=generate_brief(snapshot,lang,api_key=api_key,base_url=base_url,model=model,analytics=analytics)
-if st.session_state.brief:
-    st.markdown(st.session_state.brief)
-    st.download_button("Download Markdown",st.session_state.brief.encode("utf-8"),file_name="crypto_market_brief.md",mime="text/markdown")
-st.download_button("Download CSV market snapshot",df.to_csv(index=False).encode("utf-8"),file_name="market_snapshot.csv",mime="text/csv",disabled=df.empty)
+    st.subheader('Candlesticks')
+    if snapshot.quotes:
+        symbol=st.selectbox('Chart symbol',[q.symbol for q in snapshot.quotes]); interval=st.radio('Interval',['1h','4h'],horizontal=True)
+        q=quotes[symbol]; candles=q.candles_1h if interval=='1h' else q.candles_4h
+        if candles:
+            cdf=pd.DataFrame([{'time':pd.to_datetime(c.open_time,unit='ms',utc=True),'open':c.open,'high':c.high,'low':c.low,'close':c.close} for c in candles])
+            fig=go.Figure(go.Candlestick(x=cdf.time,open=cdf.open,high=cdf.high,low=cdf.low,close=cdf.close)); fig.update_layout(height=360,xaxis_rangeslider_visible=False,margin=dict(l=0,r=0,t=10,b=0)); st.plotly_chart(fig,use_container_width=True)
+        else: st.info('Candle history unavailable for this symbol.')
+news_col,alert_col=st.columns(2)
+with news_col:
+    st.subheader('Live Crypto News')
+    if snapshot.news:
+        for n in snapshot.news: st.markdown(f"- [{n.title}]({n.link}) · {n.source} · {n.published_at}")
+    else: st.caption('Headlines unavailable; market data remains available.')
+with alert_col:
+    st.subheader('Active Risk Alerts')
+    if a.alerts:
+        for alert in a.alerts: st.warning(f"{alert.symbol} · {alert.type}: {alert.message[language]}")
+    else: st.success('No active threshold alerts.')
+st.download_button('Download CSV',df.to_csv(index=False),file_name='market_snapshot.csv',mime='text/csv',disabled=df.empty)

@@ -1,4 +1,8 @@
 {
+  "news": [
+    {"title":"Bitcoin market update: digital assets track broad risk sentiment","link":"https://example.com/bitcoin-market-update","source":"Offline demo","published_at":"Sat, 19 Dec 2026 05:00:00 GMT"},
+    {"title":"Web3 builders focus on stablecoin and tokenization adoption","link":"https://example.com/web3-adoption","source":"Offline demo","published_at":"Sat, 19 Dec 2026 04:30:00 GMT"}
+  ],
   "spot": [
     {
       "symbol": "BTCUSDT",

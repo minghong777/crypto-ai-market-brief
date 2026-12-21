@@ -4,3 +4,5 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-data]
 src = ["sample_data/*.json"]
+[tool.pytest.ini_options]
+pythonpath = ["."]
