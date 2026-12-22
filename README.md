@@ -1,6 +1,6 @@
 # Crypto AI Market Brief v2
 
-A bilingual daily crypto trading and Web3 business development dashboard and CLI. It combines public spot and derivatives data with deterministic analytics and ready-to-send client copy.
+A bilingual daily crypto trading and Web3 business development dashboard and CLI. The Streamlit sidebar's **語言 / Language** selector switches the complete dashboard interface, including controls, metrics, tables, charts, alerts, and downloads, between English and Traditional Chinese. It combines public spot and derivatives data with deterministic analytics and ready-to-send client copy.
 
 ## Data and resilience
 
@@ -25,7 +25,7 @@ python cli.py --lang en --symbols BTCUSDT ETHUSDT
 /workspace/crypto_audit/.venv/bin/pytest -v
 ```
 
-The suite contains **34 tests** and uses mocked HTTP responses, XML fixtures, and demo data; it does not require network access or credentials.
+The suite uses mocked HTTP responses, XML fixtures, demo data, and headless Streamlit AppTest runs; it does not require network access or credentials.
 
 ## Web3 BD workflows
 
