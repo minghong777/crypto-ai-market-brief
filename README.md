@@ -1,5 +1,9 @@
 # Crypto AI Market Brief v2
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/)
+
+**Live Demo:** [https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/](https://crypto-ai-market-brief-3lurfwjr7hdtg6kymbw4bt.streamlit.app/)
+
 A bilingual daily crypto trading and Web3 business development dashboard and CLI. The Streamlit sidebar's **語言 / Language** selector switches the complete dashboard interface, including controls, metrics, tables, charts, alerts, and downloads, between English and Traditional Chinese. It combines public spot and derivatives data with deterministic analytics and ready-to-send client copy.
 
 ## Data and resilience
